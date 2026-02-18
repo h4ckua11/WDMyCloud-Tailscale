@@ -1,0 +1,17 @@
+Package: Tailscale
+Version: 1.94.2
+Packager: h4ckua11
+Email: 
+Description: Tailscale VPN client for WD MyCloud NAS devices. This package includes a Web UI manager, allowing you to connect your NAS to your private network without port forwarding.
+Icon: icon.png
+AddonShowName: Tailscale
+AddonIndexPage: index.php
+InstDepend:
+InstConflict:
+StartDepend:
+StartConflict:
+CenterType:
+UserControl:
+MinFWVer:
+MaxFWVer:
+IndividualFlag:
