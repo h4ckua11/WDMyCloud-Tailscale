@@ -1,33 +1,48 @@
 #!/bin/sh
+# Called by the WD app installer: install.sh <source path> <destination path>
+SRC_PATH="$1"
+DEST_PATH="$2"
 
-SRC_PATH=$1
-APP_PATH=$2
-ARCH="arm"
-XML_FILE="$APP_PATH/Tailscale/apkg.xml"
+mv "$SRC_PATH" "$DEST_PATH"
 
-mv $SRC_PATH $APP_PATH
+APP_PATH="$DEST_PATH/Tailscale"
+cd "$APP_PATH" || exit 0
 
-cd "$APP_PATH/Tailscale"
+. "$APP_PATH/lib.sh"
 
-if [ -f "$XML_FILE" ]; then
-    TS_VERSION=$(grep "<version>" "$XML_FILE" | sed -n 's/.*<version>\(.*\)<\/version>.*/\1/p')
+# The login data is stored outside the app folder (see lib.sh) so that updating or
+# reinstalling the app does not log the NAS out. remove.sh leaves a "removed_at" stamp:
+#  - recent stamp  -> this is an update/reinstall, keep the data
+#  - old stamp     -> leftover of a real uninstall (purge job never ran, e.g. reboot): start clean
+case "$DATA_DIR" in
+    */.Tailscale_data) ;;
+    *) DATA_DIR="" ;;
+esac
+if [ -n "$DATA_DIR" ] && [ -f "$DATA_DIR/removed_at" ]; then
+    _then=$(cat "$DATA_DIR/removed_at" 2>/dev/null)
+    case "$_then" in ''|*[!0-9]*) _then=0 ;; esac
+    if [ $(( $(date +%s) - _then )) -gt 1800 ]; then
+        rm -rf "$DATA_DIR"
+    else
+        rm -f "$DATA_DIR/removed_at"
+    fi
+fi
+
+migrate_data
+# Diagnostic trail of what the WD installer does (useful for bug reports).
+echo "$(date '+%Y-%m-%dT%H:%M:%S%z') install.sh $*" >> "$DATA_DIR/hooks.log"
+
+if [ -f "$DATA_DIR/tailscaled.state" ]; then
+    log "Found existing login data; the NAS stays logged in."
+fi
+
+# Download the build matching this device's CPU. If this fails (e.g. no internet
+# during installation) the installation still succeeds: daemon.sh repeats the
+# attempt on every start and whenever it detects missing/broken binaries.
+if ensure_binaries; then
+    log "Installation complete."
 else
-    TS_VERSION="1.94.2"
-fi
-
-if [ ! -f "tailscaled" ]; then
-    wget --no-check-certificate "https://pkgs.tailscale.com/stable/tailscale_${TS_VERSION}_${ARCH}.tgz" -O tailscale.tgz
-    
-    tar xzf tailscale.tgz
-    
-    mv tailscale_${TS_VERSION}_${ARCH}/tailscale .
-    mv tailscale_${TS_VERSION}_${ARCH}/tailscaled .
-    
-    rm -rf tailscale_${TS_VERSION}_${ARCH} tailscale.tgz
-fi
-
-if [ ! -d "tailscale_lib" ]; then
-    mkdir "tailscale_lib"
+    log "Tailscale binaries could not be installed yet; will retry automatically when the service starts."
 fi
 
 exit 0
